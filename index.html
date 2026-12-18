@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+    <title>Niimbot Desktop</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">Niimbot<span>Desktop</span></div>
+      <div class="group">
+        <button id="btn-new" data-i18n="hdr.new" data-i18n-title="hdr.newTitle"></button>
+        <select id="tpl-select" data-i18n-title="hdr.templatesTitle"></select>
+        <button id="btn-save" data-i18n="hdr.save" data-i18n-title="hdr.saveTitle"></button>
+        <button id="btn-del-tpl" class="ghost" data-i18n="hdr.delete" data-i18n-title="hdr.deleteTitle"></button>
+        <button id="btn-export" class="ghost" data-i18n="hdr.export" data-i18n-title="hdr.exportTitle"></button>
+        <button id="btn-import" class="ghost" data-i18n="hdr.import" data-i18n-title="hdr.importTitle"></button>
+        <input id="file-import" type="file" accept=".json,application/json" hidden />
+      </div>
+      <div class="spacer"></div>
+      <div class="printer" id="printer-box">
+        <span class="dot" id="pr-dot"></span>
+        <span id="pr-status" data-i18n-title="hdr.statusTitle"></span>
+        <button id="btn-bt">Bluetooth</button>
+        <button id="btn-usb">USB</button>
+        <button id="btn-disc" class="ghost" data-i18n="hdr.disconnect" hidden></button>
+      </div>
+      <button id="btn-print" class="primary print-btn" data-i18n="hdr.print" data-i18n-title="hdr.printTitle"></button>
+      <button id="btn-settings" class="ghost icon-btn" data-i18n-title="hdr.settingsTitle">⚙</button>
+    </header>
+
+    <main class="layout">
+      <aside class="panel left">
+        <section>
+          <h3 data-i18n="label.title"></h3>
+          <div class="roll-card" id="roll-card" hidden>
+            <div class="roll-top">
+              <span class="roll-size" id="roll-size"></span>
+              <span class="roll-badge" data-i18n="label.detected"></span>
+            </div>
+            <div class="roll-meta" id="roll-meta"></div>
+            <div class="roll-name" id="roll-name"></div>
+            <div class="roll-warn" id="roll-warn" hidden>
+              <span data-i18n="label.mismatch"></span>
+              <button id="roll-apply" data-i18n="label.fit"></button>
+            </div>
+            <button class="link" id="roll-manual" data-i18n="label.manual"></button>
+          </div>
+          <div id="label-manual">
+            <div class="hint" id="rfid-hint" hidden></div>
+            <label><span data-i18n="label.size"></span>
+              <select id="size-preset"></select>
+            </label>
+            <div class="row2">
+              <label><span data-i18n="label.width"></span><input id="size-w" type="number" min="10" max="60" step="1" /></label>
+              <label><span data-i18n="label.length"></span><input id="size-l" type="number" min="5" max="200" step="1" /></label>
+            </div>
+            <label><span data-i18n="label.kind"></span>
+              <select id="label-kind">
+                <option value="gaps" data-i18n="kind.gaps"></option>
+                <option value="black" data-i18n="kind.black"></option>
+                <option value="transparent" data-i18n="kind.transparent"></option>
+                <option value="continuous" data-i18n="kind.continuous"></option>
+              </select>
+            </label>
+            <button class="link" id="roll-auto" data-i18n="label.backToRoll" hidden></button>
+          </div>
+        </section>
+
+        <section>
+          <h3 data-i18n="items.title"></h3>
+          <div class="add-grid">
+            <button data-add="text" data-i18n="add.text"></button>
+            <button data-add="qr" data-i18n="add.qr"></button>
+            <button data-add="barcode" data-i18n="add.barcode"></button>
+            <button data-add="image" data-i18n="add.image"></button>
+            <button data-add="box" data-i18n="add.box"></button>
+          </div>
+          <input id="file-image" type="file" accept="image/*" hidden />
+          <ul class="items" id="item-list"></ul>
+        </section>
+      </aside>
+
+      <section class="stage">
+        <div class="stage-bar">
+          <span class="muted" data-i18n="stage.orientation"></span>
+          <div class="seg seg2" id="orient">
+            <button data-orient="landscape" data-i18n-title="stage.landscapeTitle"><span class="ico ico-land"></span><span data-i18n="stage.landscape"></span></button>
+            <button data-orient="portrait" data-i18n-title="stage.portraitTitle"><span class="ico ico-port"></span><span data-i18n="stage.portrait"></span></button>
+          </div>
+          <button id="btn-flip" class="ghost" data-i18n-title="stage.flipTitle">⟲ 180°</button>
+          <span class="spacer"></span>
+          <button id="btn-preview" data-i18n="stage.preview" data-i18n-title="stage.previewTitle"></button>
+        </div>
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="editor"></canvas>
+        </div>
+        <div class="stage-foot">
+          <span id="dims"></span>
+          <span class="muted" data-i18n="stage.note"></span>
+        </div>
+      </section>
+
+      <aside class="panel right">
+        <section id="diag" hidden>
+          <h3 data-i18n="diag.title"></h3>
+          <div class="row2" style="margin-bottom:8px">
+            <button id="diag-reread" data-i18n="diag.reread"></button>
+            <button id="diag-copy" data-i18n="diag.copy"></button>
+          </div>
+          <pre id="diag-text" class="diag"></pre>
+        </section>
+        <section id="props">
+          <h3 data-i18n="props.title"></h3>
+          <div id="props-body" class="muted"></div>
+        </section>
+      </aside>
+    </main>
+
+    <dialog id="picker">
+      <h3 id="picker-title"></h3>
+      <p class="muted" id="picker-hint"></p>
+      <ul id="picker-list" class="picker-list"></ul>
+      <div class="dialog-actions">
+        <button id="picker-cancel" class="ghost" data-i18n="dlg.cancel"></button>
+      </div>
+    </dialog>
+
+    <dialog id="ask">
+      <form method="dialog">
+        <h3 id="ask-title"></h3>
+        <input id="ask-input" type="text" />
+        <div class="dialog-actions" style="margin-top:14px">
+          <button value="cancel" class="ghost" formnovalidate data-i18n="dlg.cancel"></button>
+          <button value="ok" class="primary" data-i18n="dlg.ok"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="settings-dlg" class="settings-dlg">
+      <h3 data-i18n="settings.title"></h3>
+      <label><span data-i18n="settings.language"></span>
+        <select id="set-lang"></select>
+      </label>
+      <div class="field-label" data-i18n="settings.theme"></div>
+      <div class="seg seg3" id="set-theme">
+        <button data-theme-pref="system" data-i18n="settings.system"></button>
+        <button data-theme-pref="light" data-i18n="settings.light"></button>
+        <button data-theme-pref="dark" data-i18n="settings.dark"></button>
+      </div>
+      <div class="dialog-actions">
+        <button id="settings-close" class="primary" data-i18n="dlg.close"></button>
+      </div>
+    </dialog>
+
+    <dialog id="preview-dlg" class="preview-dlg">
+      <h3><span data-i18n="preview.title"></span> <span class="muted" data-i18n="preview.sub"></span></h3>
+      <div class="pv-body"><canvas id="pv-canvas"></canvas></div>
+      <div class="dialog-actions">
+        <button id="pv-close" class="ghost" data-i18n="dlg.close"></button>
+        <button id="pv-print" class="primary" data-i18n="hdr.print"></button>
+      </div>
+    </dialog>
+
+    <dialog id="print-dlg" class="print-dlg">
+      <h3 data-i18n="print.title"></h3>
+      <div class="pd-body">
+        <div class="pd-preview">
+          <canvas id="pd-design"></canvas>
+          <div class="caption" data-i18n="print.looks"></div>
+        </div>
+        <div class="pd-side">
+          <div class="pd-info" id="pd-info"></div>
+          <div class="as-printed">
+            <div class="feed" data-i18n="print.feed"></div>
+            <canvas id="print-preview"></canvas>
+            <div class="caption" data-i18n="print.out"></div>
+          </div>
+          <label><span data-i18n="print.copies"></span><input id="copies" type="number" min="1" max="99" value="1" /></label>
+          <label><span data-i18n="print.density"></span> <span id="density-val"></span><input id="density" type="range" min="1" max="5" step="1" /></label>
+        </div>
+      </div>
+      <div class="pd-warn" id="pd-warn" hidden></div>
+      <div class="progress" id="progress" hidden><div class="bar"></div><span></span></div>
+      <div class="dialog-actions">
+        <button id="pd-cancel" class="ghost"></button>
+        <button id="pd-go" class="primary"></button>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" hidden></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
