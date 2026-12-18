@@ -6,22 +6,120 @@
     "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && electron .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "icon": "electron scripts/render-icon.cjs",
+    "dist": "npm run build && electron-builder",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:linux": "npm run build && electron-builder --linux"
   },
   "license": "MIT",
-  "description": "Cross-platform desktop label editor for NIIMBOT B1",
-  "dependencies": {
-    "@mmote/niimbluelib": "^0.50.0",
-    "jsbarcode": "^3.12.3",
-    "qrcode": "^1.5.4"
-  },
+  "description": "Unofficial cross-platform desktop label editor for the NIIMBOT B1",
   "devDependencies": {
+    "@mmote/niimbluelib": "^0.50.0",
     "@types/qrcode": "^1.5.6",
     "@types/w3c-web-serial": "^1.0.9",
     "@types/web-bluetooth": "^0.0.22",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "jsbarcode": "^3.12.3",
+    "qrcode": "^1.5.4",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   },
-  "private": true
+  "private": true,
+  "author": {
+    "name": "Lajos Santa"
+  },
+  "homepage": "https://github.com/voidpp/niimbot-desktop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/voidpp/niimbot-desktop.git"
+  },
+  "build": {
+    "appId": "io.github.voidpp.niimbot-desktop",
+    "productName": "Niimbot Desktop",
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "extendInfo": {
+        "NSBluetoothAlwaysUsageDescription": "Niimbot Desktop connects to your label printer over Bluetooth.",
+        "NSBluetoothPeripheralUsageDescription": "Niimbot Desktop connects to your label printer over Bluetooth."
+      },
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "title": "${productName} ${version}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName}-${version}-win-${arch}-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-win-${arch}-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility",
+      "maintainer": "Lajos Santa",
+      "synopsis": "Label editor for the NIIMBOT B1"
+    },
+    "publish": null
+  }
 }
