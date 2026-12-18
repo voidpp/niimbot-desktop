@@ -39,7 +39,7 @@
   "build": {
     "appId": "io.github.voidpp.niimbot-desktop",
     "productName": "Niimbot Desktop",
-    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "artifactName": "niimbot-desktop-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -96,10 +96,10 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "${productName}-${version}-win-${arch}-setup.${ext}"
+      "artifactName": "niimbot-desktop-${version}-win-${arch}-setup.${ext}"
     },
     "portable": {
-      "artifactName": "${productName}-${version}-win-${arch}-portable.${ext}"
+      "artifactName": "niimbot-desktop-${version}-win-${arch}-portable.${ext}"
     },
     "linux": {
       "target": [

@@ -10,8 +10,8 @@ Download the package for your system from the
 
 | System | File |
 | --- | --- |
-| macOS, Apple Silicon (M1 and later) | `Niimbot Desktop-<version>-mac-arm64.dmg` |
-| macOS, Intel | `Niimbot Desktop-<version>-mac-x64.dmg` |
+| macOS, Apple Silicon (M1 and later) | `niimbot-desktop-<version>-mac-arm64.dmg` |
+| macOS, Intel | `niimbot-desktop-<version>-mac-x64.dmg` |
 | Windows | `…-win-x64-setup.exe` (installer) or `…-win-x64-portable.exe` (no install) |
 | Linux | `…-linux-x86_64.AppImage`, or `…-linux-amd64.deb` for Debian/Ubuntu |
 
