@@ -51,10 +51,32 @@ export interface ImageItem extends ItemBase {
   threshold: number; // 0..255, used when not dithering
 }
 
+export const FRAME_STYLES = [
+  "solid", "double", "thickThin", "stitched", "dashed", "dotted", "beads",
+  "chamfer", "inset", "notch", "deco", "ticket", "scallop", "wave", "zigzag",
+  "corners", "brackets", "banner", "tag", "filled",
+] as const;
+export type FrameStyle = (typeof FRAME_STYLES)[number];
+
 export interface BoxItem extends ItemBase {
   type: "box";
-  stroke: number; // line thickness in dots; 0 = filled
-  radius: number;
+  style?: FrameStyle; // missing in older designs: solid, or filled when stroke is 0
+  stroke: number; // line thickness in dots
+  radius: number; // corner radius, or the size of the pattern for decorative styles
+}
+
+/** Styles where `radius` sizes a pattern (bumps, notches, corner cuts) rather than rounding corners. */
+export const PATTERN_STYLES: FrameStyle[] = ["chamfer", "inset", "notch", "deco", "ticket", "scallop", "wave", "zigzag", "corners", "brackets", "banner", "tag", "dashed", "dotted", "beads"];
+
+/** Pattern size / corner radius (dots) a style starts with when picked. */
+export const FRAME_DEFAULT_SIZE: Record<FrameStyle, number> = {
+  solid: 12, double: 12, thickThin: 10, stitched: 10, dashed: 14, dotted: 10, beads: 16,
+  chamfer: 28, inset: 28, notch: 22, deco: 26, ticket: 26, scallop: 18, wave: 26, zigzag: 18,
+  corners: 48, brackets: 40, banner: 40, tag: 70, filled: 12,
+};
+
+export function frameStyle(it: BoxItem): FrameStyle {
+  return it.style ?? (it.stroke <= 0 ? "filled" : "solid");
 }
 
 export type Item = TextItem | QrItem | BarcodeItem | ImageItem | BoxItem;
@@ -165,7 +187,7 @@ export function newImage(dw: number, dh: number, src: string, aspect: number): I
 }
 
 export function newBox(dw: number, dh: number): BoxItem {
-  return { id: uid(), type: "box", x: 4, y: 4, w: dw - 8, h: dh - 8, stroke: 3, radius: 12 };
+  return { id: uid(), type: "box", style: "solid", x: 4, y: 4, w: dw - 8, h: dh - 8, stroke: 3, radius: 12 };
 }
 
 /** Turn the design around when the rotation flips between portrait and landscape. */

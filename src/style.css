@@ -254,3 +254,17 @@ dialog.settings-dlg { width: 360px; }
 .diag-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 18px; }
 .diag-actions .link { margin: 0 0 0 4px; }
 dialog.settings-dlg { width: 400px; }
+.frame-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 5px; }
+.frame-grid button { padding: 3px; height: auto; display: flex; justify-content: center; border-radius: 6px; }
+.frame-grid button img { display: block; width: 100%; height: auto; border-radius: 3px; }
+.frame-grid button.on { outline: 2px solid var(--accent); outline-offset: -1px; }
+.items li { position: relative; touch-action: none; user-select: none; }
+.items li .grip { color: var(--muted); cursor: grab; font-size: 12px; margin-right: -4px; opacity: 0.6; }
+.items li:hover .grip { opacity: 1; }
+.items li.dragging { z-index: 2; background: var(--panel-2); box-shadow: var(--shadow); cursor: grabbing; opacity: 0.95; }
+.items li.drop-above::before, .items li.drop-below::after {
+  content: ""; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 1px; background: var(--accent);
+}
+.items li.drop-above::before { top: -2px; }
+.items li.drop-below::after { bottom: -2px; }
+body.list-dragging, body.list-dragging * { cursor: grabbing !important; }

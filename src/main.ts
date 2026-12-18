@@ -1,7 +1,11 @@
 import "./style.css";
 import {
   DOTS_PER_MM,
+  FRAME_DEFAULT_SIZE,
+  FRAME_STYLES,
   LABEL_PRESETS,
+  PATTERN_STYLES,
+  frameStyle,
   designSize,
   newBarcode,
   newBox,
@@ -17,7 +21,7 @@ import {
   type LabelKind,
   type Rotation,
 } from "./model";
-import { cssFamily, drawItems, fontString, printheadMargin, renderDesign, setRenderInvalidator, toPrintBitmap } from "./render";
+import { cssFamily, drawFrame, drawItems, fontString, printheadMargin, renderDesign, setRenderInvalidator, toPrintBitmap } from "./render";
 import { Printer, type PrinterState } from "./printer";
 import { installGlobalHandlers, log, logSnapshot, sanitize, setLogForwarder, type LogEntry } from "./log";
 import { applyStatic, getLang, LANG_NAMES, setLang, systemLang, t, type Lang, type LangPref } from "./i18n";
@@ -375,21 +379,22 @@ function duplicate(id: string) {
   addItem({ ...clone(it), id: uid(), x: it.x + 8, y: it.y + 8 });
 }
 
-function moveZ(id: string, dir: -1 | 1) {
-  const i = doc.items.findIndex((x) => x.id === id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= doc.items.length) return;
-  [doc.items[i], doc.items[j]] = [doc.items[j], doc.items[i]];
+/** Move an item to a new stacking position (index in doc.items: 0 is at the bottom). */
+function moveItemTo(id: string, to: number) {
+  const from = doc.items.findIndex((x) => x.id === id);
+  if (from < 0 || from === to) return;
+  const [it] = doc.items.splice(from, 1);
+  doc.items.splice(Math.max(0, Math.min(to, doc.items.length)), 0, it);
   commit();
   refreshAll();
 }
-
 
 function itemName(it: Item) {
   if (it.type === "text") return it.text.split("\n")[0] || t("item.empty");
   if (it.type === "qr" || it.type === "barcode") return it.data || t("item.empty");
   if (it.type === "image") return `${mm(it.w)}×${mm(it.h)} mm`;
-  return it.stroke > 0 ? t("item.line", { n: it.stroke }) : t("item.filled");
+  const st = frameStyle(it);
+  return st === "filled" ? t("frame.filled") : `${t(`frame.${st}`)} · ${t("item.line", { n: it.stroke })}`;
 }
 
 function renderItemList() {
@@ -399,28 +404,108 @@ function renderItemList() {
   for (const it of [...doc.items].reverse()) {
     const li = document.createElement("li");
     li.className = it.id === selectedId ? "sel" : "";
-    li.innerHTML = `<span class="kind"></span><span class="name"></span><span class="ops">
-      <button data-op="up">▲</button><button data-op="down">▼</button>
+    li.dataset.id = it.id;
+    li.title = t("item.dragHint");
+    li.innerHTML = `<span class="grip" aria-hidden="true">⠿</span><span class="kind"></span><span class="name"></span><span class="ops">
       <button data-op="dup">⧉</button><button data-op="del" class="danger">✕</button></span>`;
-    for (const [op, key] of [["up", "item.up"], ["down", "item.down"], ["dup", "item.dup"], ["del", "item.del"]] as const)
+    for (const [op, key] of [["dup", "item.dup"], ["del", "item.del"]] as const)
       (li.querySelector(`[data-op="${op}"]`) as HTMLElement).title = t(key);
     li.querySelector(".kind")!.textContent = t(`type.${it.type}`);
     li.querySelector(".name")!.textContent = itemName(it);
     li.addEventListener("click", (e) => {
+      if (listDragged) return; // the click that ends a drag
       const op = (e.target as HTMLElement).dataset.op;
-      if (op === "up") return moveZ(it.id, 1);
-      if (op === "down") return moveZ(it.id, -1);
       if (op === "dup") return duplicate(it.id);
       if (op === "del") return removeItem(it.id);
       selectedId = it.id;
       refreshSelection();
     });
+    li.addEventListener("pointerdown", (e) => startListDrag(e, li, it.id));
     ul.appendChild(li);
   }
 }
 
+// Drag to reorder: the row follows the pointer, a line shows where it will land.
+let listDragged = false;
+function startListDrag(e: PointerEvent, li: HTMLLIElement, id: string) {
+  if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+  const ul = $("item-list");
+  const startY = e.clientY;
+  let dragging = false;
+  let slot = -1; // display position the row would land at (0 = top of the list)
+  listDragged = false;
+
+  const rows = () => [...ul.querySelectorAll<HTMLLIElement>("li")];
+  const clearMarks = () => rows().forEach((r) => r.classList.remove("drop-above", "drop-below"));
+
+  const move = (ev: PointerEvent) => {
+    if (!dragging) {
+      if (Math.abs(ev.clientY - startY) < 4) return;
+      dragging = true;
+      li.setPointerCapture(ev.pointerId);
+      li.classList.add("dragging");
+      document.body.classList.add("list-dragging");
+    }
+    li.style.transform = `translateY(${ev.clientY - startY}px)`;
+    const others = rows().filter((r) => r !== li);
+    slot = others.findIndex((r) => {
+      const b = r.getBoundingClientRect();
+      return ev.clientY < b.top + b.height / 2;
+    });
+    if (slot < 0) slot = others.length;
+    clearMarks();
+    if (others.length === 0) return;
+    if (slot < others.length) others[slot].classList.add("drop-above");
+    else others[others.length - 1].classList.add("drop-below");
+  };
+
+  const end = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    document.body.classList.remove("list-dragging");
+    if (!dragging) return;
+    listDragged = true;
+    setTimeout(() => (listDragged = false));
+    li.classList.remove("dragging");
+    li.style.transform = "";
+    clearMarks();
+    // Display order is top-first; doc.items is bottom-first.
+    const n = doc.items.length;
+    selectedId = id;
+    moveItemTo(id, n - 1 - slot);
+  };
+
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+}
+
 // ---------------------------------------------------------------- properties panel
 type FieldOpts = { min?: number; max?: number; step?: number };
+
+/** Small preview of a frame style for the style grid (cached: they never change). */
+const thumbCache = new Map<string, string>();
+function frameThumb(style: (typeof FRAME_STYLES)[number]): HTMLImageElement {
+  let url = thumbCache.get(style);
+  if (!url) {
+    const c = document.createElement("canvas");
+    c.width = 112;
+    c.height = 72;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, c.width, c.height);
+    // Drawn at a quarter of a 50 × 30 mm label, so patterns look as they will in print.
+    ctx.scale(0.25, 0.25);
+    drawFrame(ctx, style, 32, 32, 384, 224, 6, FRAME_DEFAULT_SIZE[style]);
+    url = c.toDataURL();
+    thumbCache.set(style, url);
+  }
+  const img = new Image(56, 36);
+  img.src = url;
+  img.alt = "";
+  return img;
+}
 
 function renderProps() {
   const body = $("props-body");
@@ -543,11 +628,34 @@ function renderProps() {
       body.append(field(t("props.threshold"), r));
     }
   } else if (it.type === "box") {
+    const style = frameStyle(it);
+    const grid = document.createElement("div");
+    grid.className = "frame-grid";
+    for (const st of FRAME_STYLES) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.title = t(`frame.${st}`);
+      b.classList.toggle("on", st === style);
+      b.append(frameThumb(st));
+      b.addEventListener("click", () => {
+        it.style = st;
+        it.radius = FRAME_DEFAULT_SIZE[st];
+        if (st !== "filled" && it.stroke <= 0) it.stroke = 3;
+        redraw();
+        commit();
+        renderProps();
+      });
+      grid.append(b);
+    }
+    body.append(block(`${t("props.frameStyle")}: ${t(`frame.${style}`)}`, grid));
+    const sizeLabel = PATTERN_STYLES.includes(style) ? t("props.pattern") : t("props.radius");
     body.append(
-      row(
-        num(t("props.stroke"), it.stroke, (v) => (it.stroke = v), { min: 0, max: 40 }),
-        num(t("props.radius"), it.radius, (v) => (it.radius = v), { min: 0, max: 200 }),
-      ),
+      style === "filled"
+        ? num(t("props.radius"), it.radius, (v) => (it.radius = v), { min: 0, max: 200 })
+        : row(
+            num(t("props.line"), it.stroke, (v) => (it.stroke = Math.max(1, v)), { min: 1, max: 40 }),
+            num(sizeLabel, it.radius, (v) => (it.radius = v), { min: 0, max: 200 }),
+          ),
     );
   }
 
