@@ -19,7 +19,8 @@ import {
 } from "./model";
 import { cssFamily, drawItems, fontString, printheadMargin, renderDesign, setRenderInvalidator, toPrintBitmap } from "./render";
 import { Printer, type PrinterState } from "./printer";
-import { applyStatic, LANG_NAMES, setLang, systemLang, t, type Lang, type LangPref } from "./i18n";
+import { installGlobalHandlers, log, logSnapshot, sanitize, setLogForwarder, type LogEntry } from "./log";
+import { applyStatic, getLang, LANG_NAMES, setLang, systemLang, t, type Lang, type LangPref } from "./i18n";
 
 // ---------------------------------------------------------------- desktop bridge
 interface PickItem { id: string; name: string; detail?: string }
@@ -30,8 +31,19 @@ interface DesktopBridge {
   onSerialPorts(cb: (l: PickItem[]) => void): void;
   selectSerial(id: string): void;
   lookupLabel(barcode: string): Promise<{ width: number; height: number; rotate: number; name: string; paperType: number } | null>;
+  log(entry: LogEntry): void;
+  saveDiagnostics(report: unknown): Promise<string | null>;
+  copyDiagnostics(report: unknown): Promise<number>;
+  openLogs(): Promise<string>;
 }
 const desktop = (window as unknown as { desktop?: DesktopBridge }).desktop;
+
+// Logging first, so even startup problems end up in the diagnostics.
+if (desktop) setLogForwarder((e) => desktop.log(e));
+installGlobalHandlers();
+const L = log("app");
+const LC = log("connect");
+const LR = log("roll");
 
 // ---------------------------------------------------------------- helpers
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -76,6 +88,7 @@ darkQuery.addEventListener("change", applyTheme);
 setLang(settings.lang);
 applyTheme();
 applyStatic();
+L.info("renderer start", { settings, lang: getLang(), theme: document.documentElement.dataset.theme, userAgent: navigator.userAgent });
 
 // ---------------------------------------------------------------- state
 const LS_CURRENT = "niimbot.current";
@@ -591,7 +604,9 @@ async function installedFonts(): Promise<string[]> {
     const faces = await q();
     fontFamilies = [...new Set(faces.map((f) => f.family))].filter((f) => !f.startsWith(".")).sort((a, b) => a.localeCompare(b));
     if (fontFamilies.length === 0) throw new Error("empty");
-  } catch {
+    L.info("system fonts listed", { families: fontFamilies.length });
+  } catch (err) {
+    L.warn("system fonts unavailable, using fallback list", err);
     fontFamilies = FALLBACK_FONTS;
   }
   return fontFamilies;
@@ -754,7 +769,9 @@ const lookups = new Set<string>();
 async function lookupRoll(barcode: string) {
   if (!desktop || lookups.has(barcode)) return;
   lookups.add(barcode);
+  LR.info("cloud lookup", { barcode });
   const r = await desktop.lookupLabel(barcode);
+  LR.info("cloud lookup result", { barcode, result: r });
   if (!r) {
     lookups.delete(barcode); // retry on next connect
     toast(t("roll.lookupFailed"), true);
@@ -961,6 +978,7 @@ $<HTMLInputElement>("file-import").addEventListener("change", async (e) => {
     commit();
     refreshAll();
   } catch (err) {
+    L.warn("import failed", err);
     toast(t("tpl.importFailed", { msg: (err as Error).message }), true);
   }
 });
@@ -1013,6 +1031,7 @@ const LIKELY_PRINTER = /^B1|niimbot/i;
 const PICKER_DELAY_MS = 4000;
 let pickedBtId: string | null = null;
 let btList: PickItem[] = [];
+let lastLoggedBt = "";
 let searching = false;
 let pickerTimer = 0;
 
@@ -1029,6 +1048,7 @@ function pickBluetooth(id: string) {
 }
 
 function cancelSearch() {
+  LC.info("search cancelled by user");
   userCancelled = true;
   clearTimeout(pickerTimer);
   if (picker.open) {
@@ -1040,6 +1060,7 @@ function cancelSearch() {
 
 function showBluetoothPicker() {
   if (pickedBtId || picker.open) return;
+  LC.info("showing device list", { found: btList.map((d) => d.name) });
   showPicker(t("picker.bt"), "", cancelSearch);
   updateBluetoothPicker();
 }
@@ -1057,7 +1078,13 @@ desktop?.onBluetoothDevices((list) => {
   const remembered = list.find((d) => d.id === last);
   const likely = list.filter((d) => LIKELY_PRINTER.test(d.name));
   const auto = remembered ?? (likely.length === 1 ? likely[0] : undefined);
-  if (auto) return pickBluetooth(auto.id);
+  const names = list.map((d) => d.name);
+  if (names.join("|") !== lastLoggedBt) LC.debug("bluetooth devices", { names, remembered: !!remembered, likely: likely.length });
+  lastLoggedBt = names.join("|");
+  if (auto) {
+    LC.info("auto-picked device", { name: auto.name, reason: remembered ? "remembered" : "only likely printer" });
+    return pickBluetooth(auto.id);
+  }
   updateBluetoothPicker();
 });
 desktop?.onSerialPorts((list) => {
@@ -1066,9 +1093,11 @@ desktop?.onSerialPorts((list) => {
 });
 
 async function connect(transport: "bluetooth" | "serial") {
+  LC.info("connect clicked", { transport, bridge: !!desktop });
   userCancelled = false;
   pickedBtId = null;
   btList = [];
+  lastLoggedBt = "";
   if (desktop) {
     if (transport === "bluetooth") {
       searching = true;
@@ -1088,7 +1117,7 @@ async function connect(transport: "bluetooth" | "serial") {
       pickerCancel = null;
       picker.close();
     }
-    console.warn("connect failed", e);
+    (userCancelled ? LC.info : LC.error)(userCancelled ? "connect cancelled" : "connect failed", e);
     if (!userCancelled) toast(t("conn.failed", { msg: `${e.name}: ${e.message}` }), true);
   } finally {
     searching = false;
@@ -1176,6 +1205,7 @@ function syncRollSize() {
     refreshAll();
     const what = r.name ? ` (${r.name})` : "";
     toast(t("roll.detected", { w: r.widthMm, l: r.lengthMm, name: what }));
+    LR.info("label size applied", { roll: pstate.roll?.barCode, size: `${r.widthMm}x${r.lengthMm}`, rotation: r.rotation, kind: r.kind, source: r.source });
   }
   renderRfidHint();
 }
@@ -1297,9 +1327,11 @@ $("btn-settings").addEventListener("click", () => {
 $("settings-close").addEventListener("click", () => settingsDlg.close());
 $("set-lang").addEventListener("change", (e) => {
   settings.lang = (e.target as HTMLSelectElement).value as LangPref;
+  L.info("language changed", { pref: settings.lang });
   saveSettings();
   setLang(settings.lang);
   applyStatic();
+L.info("renderer start", { settings, lang: getLang(), theme: document.documentElement.dataset.theme, userAgent: navigator.userAgent });
   refreshAll();
   renderSettings();
 });
@@ -1307,10 +1339,57 @@ $("set-theme").addEventListener("click", (e) => {
   const pref = (e.target as HTMLElement).closest("button")?.dataset.themePref as ThemePref | undefined;
   if (!pref) return;
   settings.theme = pref;
+  L.info("theme changed", { pref });
   saveSettings();
   applyTheme();
   renderSettings();
 });
+
+// ---------------------------------------------------------------- diagnostics report
+/** Renderer half of the bug report; the main process adds system info and its log file. */
+function diagnosticsReport() {
+  // The design without embedded images (they can be megabytes and may be private).
+  const design = clone(doc);
+  for (const it of design.items) if (it.type === "image") it.src = `[image, ${it.src.length} chars]`;
+  return sanitize({
+    settings,
+    ui: {
+      lang: getLang(),
+      systemLanguages: navigator.languages,
+      theme: document.documentElement.dataset.theme,
+      userAgent: navigator.userAgent,
+      window: `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`,
+    },
+    printer: pstate,
+    rollCache: rollSizes(),
+    rememberedBluetoothPrinter: !!localStorage.getItem(LS_LAST_BT),
+    templates: Object.keys(templates()).length,
+    design,
+    ...logSnapshot(),
+  });
+}
+
+$("diag-save").addEventListener("click", async () => {
+  if (!desktop) return toast(t("diagnostics.desktopOnly"), true);
+  try {
+    const path = await desktop.saveDiagnostics(diagnosticsReport());
+    if (path) toast(t("diagnostics.saved"));
+  } catch (err) {
+    L.error("saving diagnostics failed", err);
+    toast(t("diagnostics.failed", { msg: (err as Error).message }), true);
+  }
+});
+$("diag-clip").addEventListener("click", async () => {
+  if (!desktop) return toast(t("diagnostics.desktopOnly"), true);
+  try {
+    await desktop.copyDiagnostics(diagnosticsReport());
+    toast(t("diag.copied"));
+  } catch (err) {
+    L.error("copying diagnostics failed", err);
+    toast(t("diagnostics.failed", { msg: (err as Error).message }), true);
+  }
+});
+$("diag-logs").addEventListener("click", () => desktop?.openLogs());
 
 // ---------------------------------------------------------------- refresh
 function refreshSelection() {

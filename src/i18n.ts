@@ -188,6 +188,15 @@ const en = {
   "settings.systemLang": "System ({lang})",
   "settings.light": "Light",
   "settings.dark": "Dark",
+
+  "diagnostics.title": "Diagnostics",
+  "diagnostics.note": "If something goes wrong, save a diagnostics file and send it along with your bug report. It contains the logs, the printer and label data, the printer communication trace and the current design (without images).",
+  "diagnostics.save": "Save diagnostics file…",
+  "diagnostics.copy": "Copy to clipboard",
+  "diagnostics.openLogs": "Open log folder",
+  "diagnostics.saved": "Diagnostics file saved",
+  "diagnostics.failed": "Diagnostics failed: {msg}",
+  "diagnostics.desktopOnly": "Only available in the desktop app",
 };
 
 export type Key = keyof typeof en;
@@ -368,6 +377,15 @@ const hu: Record<Key, string> = {
   "settings.systemLang": "Rendszer ({lang})",
   "settings.light": "Világos",
   "settings.dark": "Sötét",
+
+  "diagnostics.title": "Diagnosztika",
+  "diagnostics.note": "Ha valami nem működik, ments egy diagnosztikai fájlt, és küldd el a hibajelentéssel. Benne vannak a naplók, a nyomtató és a címke adatai, a nyomtatóval folytatott kommunikáció és az aktuális terv (képek nélkül).",
+  "diagnostics.save": "Diagnosztikai fájl mentése…",
+  "diagnostics.copy": "Másolás vágólapra",
+  "diagnostics.openLogs": "Naplómappa megnyitása",
+  "diagnostics.saved": "Diagnosztikai fájl elmentve",
+  "diagnostics.failed": "Diagnosztika sikertelen: {msg}",
+  "diagnostics.desktopOnly": "Csak az asztali alkalmazásban érhető el",
 };
 
 export type Lang = "en" | "hu";

@@ -250,3 +250,7 @@ dialog.settings-dlg { width: 360px; }
 .printer { min-width: 0; flex-shrink: 1; }
 .printer #pr-status { min-width: 0; flex-shrink: 1; }
 .topbar > .spacer { min-width: 4px; }
+.settings-note { color: var(--muted); font-size: 12px; margin: 4px 0 8px; line-height: 1.45; }
+.diag-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 18px; }
+.diag-actions .link { margin: 0 0 0 4px; }
+dialog.settings-dlg { width: 400px; }

@@ -10,6 +10,9 @@ import {
 } from "@mmote/niimbluelib";
 import type { LabelDoc, LabelKind } from "./model";
 import { t } from "./i18n";
+import { log, tracePacket } from "./log";
+
+const L = log("printer");
 
 export type Transport = "bluetooth" | "serial";
 
@@ -49,15 +52,23 @@ export class Printer {
 
   async connect(transport: Transport): Promise<void> {
     await this.disconnect();
+    L.info("connect", { transport });
     const client = transport === "bluetooth" ? new NiimbotBluetoothClient() : new NiimbotSerialClient();
     this.client = client;
 
+    // Raw protocol traffic for bug reports (memory only).
+    client.on("rawpacketsent", (e) => tracePacket("tx", e.data));
+    client.on("rawpacketreceived", (e) => tracePacket("rx", e.data));
+    client.on("heartbeatfailed", (e) => L.warn("heartbeat failed", { attempts: e.failedAttempts }));
+
     client.on("disconnect", () => {
+      L.info("disconnected");
       this.state = { connected: false, printheadDots: this.state.printheadDots, debug: {} };
       this.client = null;
       this.emit();
     });
     client.on("printerinfofetched", (e) => {
+      L.info("printer info", { info: e.info, meta: client.getModelMetadata(), printTask: client.getPrintTaskType() });
       this.state.battery = e.info.batteryPercents;
       if (e.info.printheadWidth) this.state.printheadDots = e.info.printheadWidth;
       this.state.model = client.getModelMetadata()?.model;
@@ -65,7 +76,7 @@ export class Printer {
       this.emit();
     });
     client.on("rfidinfofetched", (e) => {
-      console.info("RFID info", e.info);
+      L.info("rfid info", e.info);
       this.state.debug = { ...this.state.debug, rfid: e.info };
       const tag = e.info.labelRfidInfo;
       this.state.roll =
@@ -84,16 +95,19 @@ export class Printer {
     });
     client.on("heartbeat", (e) => {
       const changed = e.data.paperInserted !== this.state.paperInserted || e.data.lidClosed !== this.state.lidClosed;
+      if (changed) L.info("printer state", e.data);
       this.state.paperInserted = e.data.paperInserted;
       this.state.lidClosed = e.data.lidClosed;
       if (changed) this.emit();
     });
     client.on("printprogress", (e) => {
       const pct = Math.round((e.pagePrintProgress + e.pageFeedProgress) / 2);
+      L.debug("print progress", { page: e.page, total: e.pagesTotal, print: e.pagePrintProgress, feed: e.pageFeedProgress });
       this.onProgress(pct, t("print.progress", { page: e.page, total: e.pagesTotal }));
     });
 
     const info = await client.connect();
+    L.info("connected", { deviceName: info.deviceName, result: info.result, protocol: client.getPrinterInfo().protocolVersion });
     this.state = {
       ...this.state,
       connected: true,
@@ -127,6 +141,7 @@ export class Printer {
     const client = this.client;
     if (!client) throw new Error(t("print.notConnected"));
     const taskName = client.getPrintTaskType() ?? "B1";
+    const started = performance.now();
     // The bitmap is already in printer orientation, so no further rotation ("top").
     const encoded = ImageEncoder.encodeCanvas(bitmap, PageColorType.SingleColor, "top");
     const copies = Math.max(1, Math.round(doc.copies));
@@ -135,15 +150,40 @@ export class Printer {
       density: doc.density,
       labelType: LABEL_KIND[doc.labelKind],
     });
+    L.info("print start", {
+      task: taskName,
+      copies,
+      density: doc.density,
+      labelKind: doc.labelKind,
+      label: `${doc.widthMm}x${doc.lengthMm}mm`,
+      rotation: doc.rotation,
+      bitmap: `${bitmap.width}x${bitmap.height}`,
+      encoded: { cols: encoded.cols, rows: encoded.rows, rowChunks: encoded.rowsData.length },
+      printheadDots: this.state.printheadDots,
+    });
+    const step = async (name: string, fn: () => Promise<unknown>) => {
+      L.debug(`print: ${name}`);
+      try {
+        await fn();
+      } catch (err) {
+        L.error(`print failed at ${name}`, err);
+        throw err;
+      }
+    };
     this.onProgress(0, t("print.sending"));
     try {
-      await task.printInit();
-      await task.printPage(encoded, copies);
-      await task.waitForPageFinished();
-      await task.waitForFinished();
+      await step("init", () => task.printInit());
+      await step("page", () => task.printPage(encoded, copies));
+      await step("wait page", () => task.waitForPageFinished());
+      await step("wait finished", () => task.waitForFinished());
       this.onProgress(100, t("print.done"));
+      L.info("print done", { ms: Math.round(performance.now() - started) });
     } finally {
-      await task.printEnd();
+      try {
+        await task.printEnd();
+      } catch (err) {
+        L.warn("printEnd failed", err);
+      }
     }
   }
 }
